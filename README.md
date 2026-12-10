@@ -7,60 +7,74 @@ awc-agent-app/
 ├── backend/              # FastAPI service
 │   ├── app/
 │   │   └── main.py       # App entrypoint (GET /health)
-│   ├── Dockerfile
+│   ├── scripts/
+│   │   ├── start_app.sh  # Installs deps and starts the API (Workbench + local)
+│   │   └── launch_app.py # Python wrapper for Workbench versions that need a .py script
 │   └── requirements.txt
 ├── frontend/
-├── tests/
-└── docker-compose.yml
+└── tests/
 ```
 
-## Prerequisites
+## Deploy to Cloudera AI Workbench
 
-- [Docker](https://docs.docker.com/get-docker/) with Docker Compose v2 (for containerized runs)
-- Python 3.12+ and [uv](https://docs.astral.sh/uv/) (for local development)
+The backend runs as a Workbench **Application** on a standard Python runtime.
 
-## Run with Docker Compose (recommended)
+1. **Create a project** in Workbench from this Git repository.
+2. Go to **Applications → New Application** and set:
 
-From the repository root:
+   | Field | Value |
+   | --- | --- |
+   | Name | `AWC Agent API` |
+   | Subdomain | e.g. `awc-agent-api` |
+   | Script | `backend/scripts/start_app.sh`, or `backend/scripts/launch_app.py` if your Workbench only accepts Python scripts |
+   | Editor / Kernel | Any editor, **Python 3.12** |
+   | Resource profile | 1 vCPU / 2 GiB is plenty |
+
+3. Click **Create Application**. On start, `start_app.sh` installs
+   `backend/requirements.txt` and starts uvicorn on `127.0.0.1:$CDSW_APP_PORT`,
+   the port Workbench assigns.
+4. Open the application URL, e.g. `https://awc-agent-api.<your-workbench-domain>/health`.
+   It should return `{"status":"ok"}`.
+
+**Redeploying:** pull the latest code into the project (e.g. `git pull` from a
+session terminal), then **Restart** the application.
+
+**Access:** applications sit behind Workbench login by default. To call the API
+programmatically, send a Workbench API key as a bearer token
+(`Authorization: Bearer <api-key>`), or ask an admin to allow unauthenticated
+access to applications.
+
+## Local development
+
+Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/). Run all commands
+from the repository root.
+
+**1. Create and activate a virtual environment** (one-time; `--seed` includes
+pip, which `start_app.sh` uses):
 
 ```bash
-# Build the image and start the stack in the background
-docker compose up -d --build
-
-# Verify the service is healthy
-curl http://localhost:8000/health
-# {"status":"ok"}
+uv venv --seed backend/.venv
+source backend/.venv/bin/activate
 ```
 
-Useful commands:
+**2. Start the API**, either way:
 
-| Command | Description |
-| --- | --- |
-| `docker compose ps` | Show running services and their health status |
-| `docker compose logs -f backend` | Tail backend logs |
-| `docker compose up -d --build` | Rebuild and redeploy after code changes |
-| `docker compose down` | Stop and remove the containers |
+- Same startup as Workbench (installs requirements, then starts the server;
+  uses `backend/.venv` even if it isn't activated):
 
-## Build and run the backend image directly
+  ```bash
+  ./backend/scripts/start_app.sh
+  ```
 
-If you don't want to use Compose:
+- With auto-reload on code changes, for development:
 
-```bash
-docker build -t awc-agent-backend ./backend
-docker run -d --name awc-agent-backend -p 8000:8000 awc-agent-backend
-```
+  ```bash
+  uv pip install -r backend/requirements.txt
+  uvicorn app.main:app --app-dir backend --reload
+  ```
 
-## Local development (without Docker)
-
-```bash
-cd backend
-uv venv
-source .venv/bin/activate
-uv pip install -r requirements.txt
-uvicorn app.main:app --reload
-```
-
-The API is then available at http://localhost:8000.
+The API is then available at http://localhost:8000 (try
+http://localhost:8000/health). Stop it with `Ctrl+C`.
 
 ## API
 
